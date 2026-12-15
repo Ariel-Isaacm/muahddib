@@ -1,0 +1,8 @@
+# Site settings — edit these
+title: "My Photographs"
+description: "A small collection of photos I've taken."
+author: "Your Name"
+
+# Don't publish these files
+exclude:
+  - README.md

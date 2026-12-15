@@ -1,0 +1,195 @@
+---
+# Jekyll front matter: leave these dashes in place.
+# GitHub Pages fills in the photo list below from the photos/ folder.
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ site.title }}</title>
+  <meta name="description" content="{{ site.description }}">
+  <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+</head>
+<body>
+  <header>
+    <h1>{{ site.title }}</h1>
+    <p>{{ site.description }}</p>
+  </header>
+
+  <main class="gallery">
+    {% assign photos = site.static_files | where_exp: "f", "f.path contains '/photos/'" | sort: "name" | reverse %}
+    {% for photo in photos %}
+      {% assign ext = photo.extname | downcase %}
+      {% if ext == ".jpg" or ext == ".jpeg" or ext == ".png" or ext == ".webp" or ext == ".gif" or ext == ".avif" %}
+        {% assign caption = photo.basename | replace: "-", " " | replace: "_", " " %}
+        <figure>
+          <a href="{{ photo.path | relative_url }}" data-caption="{{ caption | escape }}" data-id="{{ photo.basename | slugify }}">
+            <img src="{{ photo.path | relative_url }}" alt="{{ caption | escape }}" loading="lazy">
+          </a>
+        </figure>
+      {% endif %}
+    {% endfor %}
+  </main>
+
+  <footer>&copy; {{ site.time | date: "%Y" }} {{ site.author }}</footer>
+
+  <div class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo viewer">
+    <div class="lb-bar">
+      <span class="lb-count" aria-live="polite"></span>
+      <button class="lb-close" aria-label="Close (Esc)" title="Close (Esc)">&times;</button>
+    </div>
+    <div class="lb-stage">
+      <button class="lb-prev" aria-label="Previous photo" title="Previous (&larr;)">&#8249;</button>
+      <figure>
+        <div class="lb-spinner" aria-hidden="true"></div>
+        <img alt="">
+        <figcaption></figcaption>
+      </figure>
+      <button class="lb-next" aria-label="Next photo" title="Next (&rarr;)">&#8250;</button>
+    </div>
+    <nav class="lb-thumbs" aria-label="All photos"></nav>
+  </div>
+
+  <script>
+    (function () {
+      var links = Array.prototype.slice.call(document.querySelectorAll('.gallery a'));
+      if (!links.length) return;
+
+      var box = document.querySelector('.lightbox');
+      var stage = box.querySelector('.lb-stage');
+      var img = box.querySelector('img');
+      var cap = box.querySelector('figcaption');
+      var count = box.querySelector('.lb-count');
+      var strip = box.querySelector('.lb-thumbs');
+      var closeBtn = box.querySelector('.lb-close');
+      var i = -1, lastFocus = null, pushed = false;
+
+      if (links.length < 2) box.classList.add('single');
+
+      // Thumbnail strip
+      var thumbs = links.map(function (a, n) {
+        var b = document.createElement('button');
+        b.setAttribute('aria-label', 'Photo ' + (n + 1) + ': ' + a.dataset.caption);
+        var t = document.createElement('img');
+        t.src = a.href; t.alt = ''; t.loading = 'lazy';
+        b.appendChild(t);
+        b.onclick = function () { go(n); };
+        strip.appendChild(b);
+        return b;
+      });
+
+      function wrap(n) { return (n + links.length) % links.length; }
+      function preload(n) { var p = new Image(); p.src = links[wrap(n)].href; }
+
+      // Show photo n (no history change)
+      function show(n) {
+        n = wrap(n);
+        if (n === i && !box.hidden) return;
+        i = n;
+        var a = links[i];
+        box.classList.add('loading');
+        img.onload = img.onerror = function () { box.classList.remove('loading'); };
+        img.src = a.href;
+        img.alt = a.dataset.caption;
+        cap.textContent = a.dataset.caption;
+        count.textContent = (i + 1) + ' / ' + links.length;
+        thumbs.forEach(function (t, k) { t.classList.toggle('active', k === i); });
+        thumbs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: box.hidden ? 'auto' : 'smooth' });
+        if (img.complete && img.naturalWidth) box.classList.remove('loading');
+        preload(i + 1); preload(i - 1);
+      }
+
+      function open(n) {
+        lastFocus = document.activeElement;
+        box.hidden = false;
+        document.body.style.overflow = 'hidden';
+        show(n);
+        closeBtn.focus();
+      }
+
+      function hide() {
+        if (box.hidden) return;
+        box.hidden = true;
+        document.body.style.overflow = '';
+        img.removeAttribute('src');
+        if (links[i]) links[i].focus({ preventScroll: false });
+        else if (lastFocus) lastFocus.focus();
+        i = -1;
+      }
+
+      // Navigate: keeps the URL in sync (#photo-name) so a photo can be linked to directly
+      function go(n) {
+        var id = '#' + links[wrap(n)].dataset.id;
+        if (box.hidden) { history.pushState(null, '', id); pushed = true; open(n); }
+        else { history.replaceState(null, '', id); show(n); }
+      }
+      function close() {
+        if (pushed) { pushed = false; history.back(); }       // popstate will hide
+        else { history.replaceState(null, '', location.pathname + location.search); hide(); }
+      }
+
+      function fromHash() {
+        var id = decodeURIComponent(location.hash.slice(1));
+        var n = links.findIndex(function (a) { return a.dataset.id === id; });
+        if (n >= 0) { box.hidden ? open(n) : show(n); } else { pushed = false; hide(); }
+      }
+      window.addEventListener('popstate', fromHash);
+
+      links.forEach(function (a, n) {
+        a.addEventListener('click', function (e) { e.preventDefault(); go(n); });
+      });
+      closeBtn.onclick = close;
+      box.querySelector('.lb-prev').onclick = function () { go(i - 1); };
+      box.querySelector('.lb-next').onclick = function () { go(i + 1); };
+      // Click on empty space around the photo closes
+      stage.addEventListener('click', function (e) { if (e.target === stage || e.target.tagName === 'FIGURE') close(); });
+
+      document.addEventListener('keydown', function (e) {
+        if (box.hidden) return;
+        switch (e.key) {
+          case 'Escape': close(); break;
+          case 'ArrowLeft': go(i - 1); break;
+          case 'ArrowRight': case ' ': go(i + 1); break;
+          case 'Home': go(0); break;
+          case 'End': go(links.length - 1); break;
+          case 'Tab': // keep focus inside the viewer
+            var f = box.querySelectorAll('button');
+            if (e.shiftKey && document.activeElement === f[0]) { f[f.length - 1].focus(); }
+            else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { f[0].focus(); }
+            else return;
+            break;
+          default: return;
+        }
+        e.preventDefault();
+      });
+
+      // Touch: swipe left/right to change photo, swipe down to close
+      var sx = 0, sy = 0, tracking = false;
+      stage.addEventListener('touchstart', function (e) {
+        if (e.touches.length !== 1) { tracking = false; return; }
+        tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      }, { passive: true });
+      stage.addEventListener('touchmove', function (e) {
+        if (!tracking) return;
+        var dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+        img.style.transition = 'none';
+        img.style.transform = Math.abs(dx) > Math.abs(dy)
+          ? 'translateX(' + dx + 'px)'
+          : 'translateY(' + Math.max(dy, 0) + 'px)';
+      }, { passive: true });
+      stage.addEventListener('touchend', function (e) {
+        if (!tracking) return;
+        tracking = false;
+        var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        img.style.transition = ''; img.style.transform = '';
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? i + 1 : i - 1);
+        else if (dy > 90 && dy > Math.abs(dx)) close();
+      });
+
+      // Opened with a link like page/#2026-06-beach-sunset
+      if (location.hash) fromHash();
+    })();
+  </script>
+</body>
+</html>
